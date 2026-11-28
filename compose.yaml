@@ -70,6 +70,9 @@ services:
     build: {context: ., dockerfile: services/ms-emergencies/Dockerfile}
     environment:
       <<: *java-env
+      ACCOUNT_FAILURE_THRESHOLD: ${ACCOUNT_FAILURE_THRESHOLD:-3}
+      ACCOUNT_CIRCUIT_COOLDOWN_MS: ${ACCOUNT_CIRCUIT_COOLDOWN_MS:-2000}
+      ACCOUNT_MAX_CONCURRENCY: ${ACCOUNT_MAX_CONCURRENCY:-16}
       EMERGENCIES_DB_URL: jdbc:mysql://emergencies-db:3306/instalert_emergencies?allowPublicKeyRetrieval=true&useSSL=false&connectionTimeZone=UTC
       EMERGENCIES_DB_USER: emergencies_app
       EMERGENCIES_DB_PASSWORD: ${EMERGENCIES_DB_PASSWORD}
@@ -119,6 +122,9 @@ services:
     build: {context: ., dockerfile: services/ms-incidents/Dockerfile}
     environment:
       <<: *java-env
+      ACCOUNT_FAILURE_THRESHOLD: ${ACCOUNT_FAILURE_THRESHOLD:-3}
+      ACCOUNT_CIRCUIT_COOLDOWN_MS: ${ACCOUNT_CIRCUIT_COOLDOWN_MS:-2000}
+      ACCOUNT_MAX_CONCURRENCY: ${ACCOUNT_MAX_CONCURRENCY:-16}
       INCIDENTS_DB_URL: jdbc:mysql://incidents-db:3306/instalert_incidents?allowPublicKeyRetrieval=true&useSSL=false&connectionTimeZone=UTC
       INCIDENTS_DB_USER: incidents_app
       INCIDENTS_DB_PASSWORD: ${INCIDENTS_DB_PASSWORD}
@@ -150,6 +156,12 @@ services:
     build: {context: ., dockerfile: services/ms-communities/Dockerfile}
     environment:
       <<: *java-env
+      ACCOUNT_FAILURE_THRESHOLD: ${ACCOUNT_FAILURE_THRESHOLD:-3}
+      ACCOUNT_CIRCUIT_COOLDOWN_MS: ${ACCOUNT_CIRCUIT_COOLDOWN_MS:-2000}
+      ACCOUNT_MAX_CONCURRENCY: ${ACCOUNT_MAX_CONCURRENCY:-16}
+      CHASSIS_MONITORING_FAILURE_THRESHOLD: ${CHASSIS_MONITORING_FAILURE_THRESHOLD:-3}
+      CHASSIS_MONITORING_COOLDOWN_MS: ${CHASSIS_MONITORING_COOLDOWN_MS:-2000}
+      CHASSIS_MONITORING_MAX_CONCURRENCY: ${CHASSIS_MONITORING_MAX_CONCURRENCY:-8}
       COMMUNITIES_DB_URL: jdbc:mysql://communities-db:3306/instalert_communities?allowPublicKeyRetrieval=true&useSSL=false&connectionTimeZone=UTC
       COMMUNITIES_DB_USER: communities_app
       COMMUNITIES_DB_PASSWORD: ${COMMUNITIES_DB_PASSWORD}

@@ -1,0 +1,23 @@
+# Local Azure API contract test; Azurite key is Microsoft's public emulator key, never a cloud credential.
+services:
+  azurite:
+    image: mcr.microsoft.com/azure-storage/azurite:3.35.0
+    command: azurite-blob --blobHost 0.0.0.0 --location /workspace --silent --skipApiVersionCheck --disableProductStyleUrl
+    volumes: [azurite-data:/workspace]
+    ports: ['127.0.0.1:${AZURITE_DOCKER_PORT:-10000}:10000']
+    healthcheck:
+      test: [CMD, node, -e, "require('http').get('http://127.0.0.1:10000/devstoreaccount1?comp=list',r=>process.exit(r.statusCode===403?0:1)).on('error',()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+  ms-incidents:
+    environment:
+      INCIDENTS_EVIDENCE_PROVIDER: azure
+      MANAGEMENT_ENDPOINT_HEALTH_GROUP_READINESS_INCLUDE: readinessState,db,azureBlob
+      AZURE_STORAGE_CONNECTION_STRING: 'DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://azurite:10000/devstoreaccount1;'
+      AZURE_STORAGE_CREATE_CONTAINER: 'true'
+    depends_on:
+      azurite: {condition: service_healthy}
+volumes:
+  azurite-data:
+

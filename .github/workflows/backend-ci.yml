@@ -32,7 +32,11 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
-          cache-dependency-path: services/${{ matrix.service }}/pom.xml
+          cache-dependency-path: |
+            services/${{ matrix.service }}/pom.xml
+            libraries/microservice-chassis/pom.xml
+      - name: Test and install shared chassis
+        run: bash ./mvnw --batch-mode --no-transfer-progress -f libraries/microservice-chassis/pom.xml install
       - name: Test and package
         run: bash ./mvnw --batch-mode --no-transfer-progress -f services/${{ matrix.service }}/pom.xml verify
       - name: Build Docker image
@@ -43,6 +47,8 @@ jobs:
         with:
           name: backend-${{ matrix.service }}
           path: |
+            libraries/microservice-chassis/target/surefire-reports/
+            libraries/microservice-chassis/target/microservice-chassis-*.jar
             services/${{ matrix.service }}/target/surefire-reports/
             services/${{ matrix.service }}/target/failsafe-reports/
             services/${{ matrix.service }}/target/*.jar
