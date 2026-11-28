@@ -1,0 +1,175 @@
+name: Azure release candidate
+on:
+  workflow_dispatch:
+    inputs:
+      frontend_commit:
+        description: 'Exact 40-character SHA from the frontend repository'
+        required: true
+        type: string
+      action:
+        description: 'Cloud actions require the protected azure-demo environment'
+        type: choice
+        options: [validate-only, publish-and-plan, deploy]
+        default: validate-only
+permissions:
+  contents: read
+concurrency:
+  group: azure-release-demo
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    outputs:
+      frontend_commit: ${{ steps.refs.outputs.frontend_commit }}
+    steps:
+      - name: Validate source references
+        id: refs
+        env:
+          FRONTEND_COMMIT: ${{ inputs.frontend_commit }}
+        run: |
+          [[ "$FRONTEND_COMMIT" =~ ^[0-9a-f]{40}$ ]] || exit 1
+          echo "frontend_commit=$FRONTEND_COMMIT" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          path: backend
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          repository: upc-pre-202620-1ASI0657-16723-InstAlert/instalert-frontend-microservices
+          ref: ${{ inputs.frontend_commit }}
+          token: ${{ secrets.FRONTEND_READ_TOKEN || github.token }}
+          path: frontend
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: backend/**/pom.xml
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Backend tests including Azure adapter
+        working-directory: backend
+        run: |
+          bash ./mvnw -B -ntp -f libraries/microservice-chassis/pom.xml install
+          for service in ms-account ms-emergencies ms-incidents ms-communities api-gateway; do
+            bash ./mvnw -B -ntp -f services/$service/pom.xml verify
+          done
+      - name: Frontend regression
+        working-directory: frontend
+        run: npm ci --no-audit --no-fund && npm test && npm run build
+      - name: Validate infrastructure offline
+        working-directory: backend
+        run: |
+          docker build -f infrastructure/azure/tools.Dockerfile -t instalert/azure-tools:local .
+          docker run --rm -v "$PWD:/workspace" instalert/azure-tools:local bash infrastructure/azure/validate-local.sh
+      - name: Build and start isolated Azure API emulator stack
+        working-directory: backend
+        run: |
+          python3 scripts/new_azure_test_env.py --output target/azure-test.env --frontend-context ../frontend
+          docker compose --env-file target/azure-test.env -p instalert-azure-test -f compose.yaml -f compose.sprint4-test.yaml -f compose.azure-test.yaml up -d --build --wait --wait-timeout 300
+          docker build -f infrastructure/azure/db-init/Dockerfile -t instalert/db-init:sprint4-test .
+      - name: Verify idempotent database initialization
+        working-directory: backend
+        run: python3 scripts/verify_azure_database_init.py
+      - name: Blob SDK integration with Azurite
+        working-directory: backend
+        env:
+          AZURITE_CONNECTION_STRING: 'DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://127.0.0.1:10000/devstoreaccount1;'
+        run: bash ./mvnw -B -ntp -f services/ms-incidents/pom.xml -Pazure-storage-it verify
+      - name: Private evidence persistence and emulator recovery
+        working-directory: backend
+        run: python3 scripts/verify_azure_storage.py
+      - name: Real Chromium journeys
+        working-directory: frontend
+        run: |
+          docker run --rm --network host --shm-size=256m -e E2E_DIRECT_HOST=true -e E2E_BASE_URL=http://localhost:4210 -v "$PWD/e2e:/work" -w /work mcr.microsoft.com/playwright:v1.64.1-noble sh -lc 'npm ci --no-audit --no-fund && npx playwright test'
+      - name: Save tested image set
+        run: |
+          mkdir -p backend/target/azure-release
+          docker save instalert/account:sprint4-test instalert/emergencies:sprint4-test instalert/incidents:sprint4-test instalert/communities:sprint4-test instalert/gateway:sprint4-test instalert/frontend:sprint4-test instalert/db-init:sprint4-test | gzip > backend/target/azure-release/tested-images.tar.gz
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: tested-images
+          persist-credentials: false
+          path: backend/target/azure-release/tested-images.tar.gz
+          retention-days: 3
+      - name: Save test evidence
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: azure-readiness-results
+          path: |
+            backend/**/target/surefire-reports/
+            backend/**/target/failsafe-reports/
+            backend/target/azure/
+            backend/target/azure-storage-verification.json
+            backend/target/azure-database-verification.json
+            frontend/e2e/artifacts/results.json
+            frontend/e2e/artifacts/screenshots/
+          retention-days: 14
+      - name: Stop test containers
+        if: always()
+        working-directory: backend
+        run: docker compose --env-file target/azure-test.env -p instalert-azure-test -f compose.yaml -f compose.sprint4-test.yaml -f compose.azure-test.yaml stop
+  publish:
+    if: inputs.action != 'validate-only'
+    needs: verify
+    environment: azure-demo
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AZURE_RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+      AZURE_PREFIX: ${{ vars.AZURE_PREFIX }}
+      BACKEND_COMMIT: ${{ github.sha }}
+      FRONTEND_COMMIT: ${{ inputs.frontend_commit }}
+    steps:
+      - name: Restrict publication to main or GitFlow release branches
+        env:
+          RELEASE_REF: ${{ github.ref }}
+        run: '[[ "$RELEASE_REF" == refs/heads/main || "$RELEASE_REF" == refs/heads/release/* ]]'
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          name: tested-images
+          path: target/azure-release
+      - name: Load exactly the tested images
+        run: gunzip -c target/azure-release/tested-images.tar.gz | docker load
+      - uses: azure/login@8216e11d8cd9b42fe925c852af8e76311ff067ac
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Prepare Azure toolchain
+        run: |
+          az extension add --name containerapp --upgrade --allow-preview false --only-show-errors
+          az bicep install --version v0.49.2
+          az version > target/azure-release/toolchain.json
+      - name: Publish immutable image digests and create manifest
+        run: bash infrastructure/azure/publish-images.sh
+      - name: Preview Azure changes
+        if: inputs.action == 'publish-and-plan'
+        run: bash infrastructure/azure/deploy.sh --what-if target/azure-release/release.json
+      - name: Deploy and verify
+        if: inputs.action == 'deploy'
+        run: bash infrastructure/azure/deploy.sh --apply target/azure-release/release.json
+      - name: Save release manifest
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: azure-release-manifest
+          path: |
+            target/azure-release/release.json
+            target/azure-release/toolchain.json
+          if-no-files-found: warn
+          retention-days: 90
+
