@@ -1,9 +1,10 @@
+import os
 """Bounded local load smoke test; not a production capacity certification."""
 import concurrent.futures,json,math,time,uuid
 from datetime import datetime,timezone
 from pathlib import Path
 import verify_notifications_local as api
-api.base='http://127.0.0.1:4201/api/v1'
+api.base=os.environ.get('INTEGRATION_BASE_URL','http://127.0.0.1:4201/api/v1')
 ROOT=Path(__file__).resolve().parents[1]
 def main():
     account=api.register('quality-'+uuid.uuid4().hex[:8])

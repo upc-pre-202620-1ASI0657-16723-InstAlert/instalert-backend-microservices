@@ -1,9 +1,10 @@
+import os
 """Live MySQL + Compose acceptance checks. Creates synthetic fixtures, never saves JWTs."""
 import json, time, uuid, urllib.request, urllib.error, subprocess
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 import verify_notifications_local as v
-v.base='http://127.0.0.1:4201/api/v1'
+v.base=os.environ.get('INTEGRATION_BASE_URL','http://127.0.0.1:4201/api/v1')
 root=Path(__file__).resolve().parents[1]; checks=[]
 def check(name, condition=True):
     assert condition,name
