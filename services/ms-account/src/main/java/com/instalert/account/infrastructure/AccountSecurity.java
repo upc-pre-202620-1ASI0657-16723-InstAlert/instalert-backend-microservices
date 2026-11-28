@@ -32,6 +32,7 @@ public class AccountSecurity {
             .sessionManagement(s->s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .exceptionHandling(e->e.authenticationEntryPoint((req,res,ex)->res.sendError(401)).accessDeniedHandler((req,res,ex)->res.sendError(403)))
             .authorizeHttpRequests(a->a.dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
+                .requestMatchers("/actuator/health/**", "/v3/api-docs").permitAll()
                 .requestMatchers("/api/v1/authentication/sign-up","/api/v1/authentication/sign-in").permitAll()
                 .requestMatchers("/api/v1/users").hasRole("ADMIN").anyRequest().authenticated())
             .addFilterBefore(new OncePerRequestFilter() {
