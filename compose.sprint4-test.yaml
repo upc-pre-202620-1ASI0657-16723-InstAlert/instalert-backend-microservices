@@ -1,0 +1,14 @@
+# Isolated image names; use a dedicated Compose project and env file for test data.
+services:
+  ms-account:
+    image: instalert/account:sprint4-test
+  ms-emergencies:
+    image: instalert/emergencies:sprint4-test
+  ms-incidents:
+    image: instalert/incidents:sprint4-test
+  ms-communities:
+    image: instalert/communities:sprint4-test
+  api-gateway:
+    image: instalert/gateway:sprint4-test
+  frontend:
+    image: instalert/frontend:sprint4-test
