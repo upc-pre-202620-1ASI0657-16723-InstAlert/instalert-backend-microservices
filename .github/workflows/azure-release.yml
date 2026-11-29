@@ -66,7 +66,7 @@ jobs:
         working-directory: backend
         run: |
           docker build -f infrastructure/azure/tools.Dockerfile -t instalert/azure-tools:local .
-          docker run --rm -v "$PWD:/workspace" instalert/azure-tools:local bash infrastructure/azure/validate-local.sh
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/workspace" instalert/azure-tools:local bash infrastructure/azure/validate-local.sh
       - name: Build and start isolated Azure API emulator stack
         working-directory: backend
         run: |
