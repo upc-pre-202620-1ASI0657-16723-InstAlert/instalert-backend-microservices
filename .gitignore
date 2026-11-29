@@ -30,13 +30,13 @@ build/
 !**/src/test/**/build/
 
 ### VS Code ###
-.vscode/
 
 # Account migration secrets and generated artifacts
-.env*
 *.log
 migration-data/
 **/target/
 __pycache__/
 *.pyc
 coverage/
+config.bat
+node_modules
