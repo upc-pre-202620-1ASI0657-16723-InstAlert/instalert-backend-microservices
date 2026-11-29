@@ -1,6 +1,8 @@
 """Enrich generated Spring contracts using the verified Sprint 3 operations."""
 import json,re
 from pathlib import Path
+import utils.transport
+import utils.session
 ROOT=Path(__file__).resolve().parents[1]
 UUID='11111111-1111-4111-8111-111111111111'
 incident={'id':1,'userId':1,'type':'SPRINT3_POSTMAN','severity':'HIGH','address':'Ubicacion de muestra Lima','description':'Reporte de prueba','status':'ACTIVE','latitude':-12.0464,'longitude':-77.0428,'timeReported':'2026-11-14T10:00:00Z'}
